@@ -1,11 +1,4 @@
-const PHRASES = [
-  'Bless you!',
-  'Gesundheit!',
-  'Salud!',
-  'God bless you!',
-  'A vos souhaits!',
-  'Prosit!',
-];
+const PHRASE = 'Bless you!';
 
 export function unlockSpeech() {
   const utterance = new SpeechSynthesisUtterance('');
@@ -13,11 +6,10 @@ export function unlockSpeech() {
 }
 
 export function sayBlessYou() {
-  const phrase = PHRASES[Math.floor(Math.random() * PHRASES.length)];
-  const utterance = new SpeechSynthesisUtterance(phrase);
+  const utterance = new SpeechSynthesisUtterance(PHRASE);
   utterance.rate = 1.0;
   utterance.pitch = 1.1;
   speechSynthesis.cancel();
   speechSynthesis.speak(utterance);
-  return phrase;
+  return PHRASE;
 }

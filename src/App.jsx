@@ -88,15 +88,14 @@ export default function App() {
         audioSamples,
       );
 
+      const sneezeScore = scores[sneezeIndexRef.current];
       const indexed = Array.from(scores).map((s, i) => ({ score: s, index: i }));
       indexed.sort((a, b) => b.score - a.score);
-      const top3 = indexed.slice(0, 3);
-      const top3Str = top3
-        .map((c) => `${classNamesRef.current[c.index] || c.index}: ${(c.score * 100).toFixed(1)}%`)
-        .join(', ');
-      addLog(`Top classes: ${top3Str}`, 'classify');
-
-      const sneezeScore = scores[sneezeIndexRef.current];
+      const top1 = classNamesRef.current[indexed[0].index] || indexed[0].index;
+      addLog(
+        `Top: ${top1} (${(indexed[0].score * 100).toFixed(1)}%) · Sneeze: ${(sneezeScore * 100).toFixed(1)}%`,
+        'classify',
+      );
       if (sneezeScore >= thresholdRef.current) {
         cooldownRef.current = Date.now() + 3000;
         const phrase = sayBlessYou();
