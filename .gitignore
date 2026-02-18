@@ -22,7 +22,3 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-
-# YAMNet model weights (downloaded, not source)
-public/yamnet/*.bin
-public/yamnet/model.json

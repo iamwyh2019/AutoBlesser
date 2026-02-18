@@ -79,6 +79,7 @@ export async function startAudio(onVolumeUpdate, onSpike, initialSpikeMultiplier
   // ScriptProcessorNode for raw PCM capture
   processor = audioCtx.createScriptProcessor(4096, 1, 1);
   processor.onaudioprocess = (e) => {
+    if (!ringBuffer) return;
     let samples = e.inputBuffer.getChannelData(0);
     if (needsResample) {
       samples = downsample(samples, actualRate, 16000);

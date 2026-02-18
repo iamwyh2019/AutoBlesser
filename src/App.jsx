@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { loadYAMNet, classify, disposeModel } from './yamnet.js';
+import { loadModel, classify, isModelLoaded, getDevice } from './model.js';
 import { startAudio, stopAudio, setSpikeMultiplier } from './audio.js';
 import { unlockSpeech, sayBlessYou } from './blessYou.js';
 
@@ -22,14 +22,10 @@ export default function App() {
   const [sneezeThreshold, setSneezeThreshold] = useState(0.3);
   const [spikeMultiplierVal, setSpikeMultiplierVal] = useState(4);
 
-  const modelRef = useRef(null);
   const cooldownRef = useRef(0);
   const thresholdRef = useRef(0.3);
   const blessingTimerRef = useRef(null);
   const classifyingRef = useRef(false);
-  const sneezeIndexRef = useRef(-1);
-  const classNamesRef = useRef([]);
-  const useExecuteAsyncRef = useRef(false);
 
   useEffect(() => { thresholdRef.current = sneezeThreshold; }, [sneezeThreshold]);
   useEffect(() => { setSpikeMultiplier(spikeMultiplierVal); }, [spikeMultiplierVal]);
@@ -46,27 +42,23 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const yamnet = await loadYAMNet(setLoadingMessage);
-        if (cancelled) {
-          disposeModel(yamnet.model);
-          return;
-        }
-        modelRef.current = yamnet.model;
-        sneezeIndexRef.current = yamnet.sneezeIndex;
-        classNamesRef.current = yamnet.classNames;
-        useExecuteAsyncRef.current = yamnet.useExecuteAsync;
-        setModelReady(true);
+        await loadModel((progress) => {
+          if (cancelled) return;
+          if (progress.status === 'progress' && progress.progress != null) {
+            const name = progress.name || progress.file || '';
+            setLoadingMessage(`Downloading model... ${progress.progress.toFixed(0)}% (${name})`);
+          } else if (progress.status === 'ready') {
+            setLoadingMessage('Model ready!');
+          } else if (progress.status) {
+            setLoadingMessage(`${progress.status}...`);
+          }
+        });
+        if (!cancelled) setModelReady(true);
       } catch (e) {
         if (!cancelled) setModelError(e.message);
       }
     })();
-    return () => {
-      cancelled = true;
-      if (modelRef.current) {
-        disposeModel(modelRef.current);
-        modelRef.current = null;
-      }
-    };
+    return () => { cancelled = true; };
   }, []);
 
   const handleVolumeUpdate = useCallback((rms) => {
@@ -76,24 +68,21 @@ export default function App() {
   const handleSpike = useCallback(async (audioSamples) => {
     if (Date.now() < cooldownRef.current) return;
     if (classifyingRef.current) return;
-    if (!modelRef.current) return;
+    if (!isModelLoaded()) return;
 
     classifyingRef.current = true;
-    addLog('Volume spike detected — running YAMNet...', 'spike');
+    addLog('Volume spike detected — classifying...', 'spike');
 
     try {
-      const scores = await classify(
-        modelRef.current,
-        useExecuteAsyncRef.current,
-        audioSamples,
-      );
+      const t0 = performance.now();
+      const results = await classify(audioSamples);
+      const inferenceMs = Math.round(performance.now() - t0);
 
-      const sneezeScore = scores[sneezeIndexRef.current];
-      const indexed = Array.from(scores).map((s, i) => ({ score: s, index: i }));
-      indexed.sort((a, b) => b.score - a.score);
-      const top1 = classNamesRef.current[indexed[0].index] || indexed[0].index;
+      const sneezeResult = results.find((r) => r.label === 'Sneeze');
+      const sneezeScore = sneezeResult ? sneezeResult.score : 0;
+      const top1 = results[0];
       addLog(
-        `Top: ${top1} (${(indexed[0].score * 100).toFixed(1)}%) · Sneeze: ${(sneezeScore * 100).toFixed(1)}%`,
+        `Top: ${top1.label} (${(top1.score * 100).toFixed(1)}%) · Sneeze: ${(sneezeScore * 100).toFixed(1)}% · ${inferenceMs}ms`,
         'classify',
       );
       if (sneezeScore >= thresholdRef.current) {
@@ -235,6 +224,9 @@ export default function App() {
           </h1>
           <p style={{ fontSize: 14, color: '#888' }}>
             AI-powered sneeze detection &amp; blessings
+          </p>
+          <p style={{ fontSize: 11, color: '#555', marginTop: 4 }}>
+            Running on {getDevice() === 'webgpu' ? 'GPU (WebGPU)' : 'CPU (WASM)'}
           </p>
         </div>
 
