@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { loadModel, classify, isModelLoaded, getDevice } from './model.js';
+import { loadModel, classify, isModelLoaded, getDevice, isSneezeLabel } from './model.js';
 import { startAudio, stopAudio, setSpikeMultiplier } from './audio.js';
 import { unlockSpeech, sayBlessYou } from './blessYou.js';
 
@@ -19,11 +19,11 @@ export default function App() {
   const [currentRMS, setCurrentRMS] = useState(0);
   const [activityLog, setActivityLog] = useState([]);
   const [blessingText, setBlessingText] = useState(null);
-  const [sneezeThreshold, setSneezeThreshold] = useState(0.3);
+  const [sneezeThreshold, setSneezeThreshold] = useState(0.5);
   const [spikeMultiplierVal, setSpikeMultiplierVal] = useState(4);
 
   const cooldownRef = useRef(0);
-  const thresholdRef = useRef(0.3);
+  const thresholdRef = useRef(0.5);
   const blessingTimerRef = useRef(null);
   const classifyingRef = useRef(false);
 
@@ -78,11 +78,12 @@ export default function App() {
       const results = await classify(audioSamples);
       const inferenceMs = Math.round(performance.now() - t0);
 
-      const sneezeResult = results.find((r) => r.label === 'Sneeze');
-      const sneezeScore = sneezeResult ? sneezeResult.score : 0;
-      const top1 = results[0];
+      const sneezeScore = results
+        .filter((r) => isSneezeLabel(r.label))
+        .reduce((sum, r) => sum + r.score, 0);
+      const top3 = results.slice(0, 3).map((r) => `${r.label} ${(r.score * 100).toFixed(1)}%`).join(' | ');
       addLog(
-        `Top: ${top1.label} (${(top1.score * 100).toFixed(1)}%) · Sneeze: ${(sneezeScore * 100).toFixed(1)}% · ${inferenceMs}ms`,
+        `${top3} · Sneeze total: ${(sneezeScore * 100).toFixed(1)}% · ${inferenceMs}ms`,
         'classify',
       );
       if (sneezeScore >= thresholdRef.current) {
@@ -300,7 +301,7 @@ export default function App() {
               <span>Sneeze Threshold</span>
               <span style={{ color: '#ffd700' }}>{sneezeThreshold.toFixed(1)}</span>
             </div>
-            <input type="range" min="0.1" max="0.9" step="0.1"
+            <input type="range" min="0.2" max="0.9" step="0.1"
               value={sneezeThreshold}
               onChange={(e) => setSneezeThreshold(parseFloat(e.target.value))}
               style={{ width: '100%', accentColor: '#ffd700' }}

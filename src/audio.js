@@ -41,7 +41,7 @@ function downsample(buffer, fromRate, toRate) {
 
 const AVERAGE_WINDOW = 100; // ~5s at 20 checks/sec
 const MIN_ABSOLUTE_RMS = 0.05;
-const YAMNET_SAMPLES = 15600; // 96 frames * 160 hop + 400 window - 160
+const CLASSIFY_SAMPLES = 48000; // 3s at 16kHz
 
 let audioCtx = null;
 let source = null;
@@ -74,7 +74,7 @@ export async function startAudio(onVolumeUpdate, onSpike, initialSpikeMultiplier
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   source = audioCtx.createMediaStreamSource(stream);
 
-  ringBuffer = new RingBuffer(32000); // 2s at 16kHz
+  ringBuffer = new RingBuffer(64000); // 4s at 16kHz
 
   // ScriptProcessorNode for raw PCM capture
   processor = audioCtx.createScriptProcessor(4096, 1, 1);
@@ -107,7 +107,7 @@ export async function startAudio(onVolumeUpdate, onSpike, initialSpikeMultiplier
     onVolumeUpdate(rms);
 
     if (isSpike(rms)) {
-      const audio = ringBuffer.readLast(YAMNET_SAMPLES);
+      const audio = ringBuffer.readLast(CLASSIFY_SAMPLES);
       onSpike(audio);
     }
   }, 50);
